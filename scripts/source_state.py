@@ -1,75 +1,104 @@
-"""Record adapted build inputs, then prove they stayed unchanged across build targets."""
+"""Record the exact inputs, verify a clean patch round-trip, and retain the A67 module release."""
 import argparse
 import hashlib
 import json
 import os
 from pathlib import Path
 import subprocess
+import tempfile
+
+PLATFORM = Path("kernel_workspace/kernel_platform")
+COMMON = PLATFORM / "common"
+KSU = PLATFORM / "KernelSU"
+OUT = Path("artifacts")
+COMMON_TRACKED = {"BUILD.bazel", "drivers/Kconfig", "drivers/Makefile", "scripts/Makefile.vmlinux"}
+COMMON_ADDED = {"drivers/kernelsu", "certs/plk110_stock.pem", "arch/arm64/configs/plk110_stock.fragment"}
 
 
-def git(repo, *args):
-    return subprocess.check_output(['git', '-C', str(repo), *args])
+def git(repo, *args, env=None, data=None):
+    return subprocess.run(["git", "-C", str(repo), *args], env=env, input=data,
+                          stdout=subprocess.PIPE, check=True).stdout
 
 
-def digest(path):
+def names(raw):
+    return {item for item in raw.decode().split("\0") if item}
+
+
+def hash_input(path):
     if path.is_symlink():
-        return hashlib.sha256(('symlink:' + os.readlink(path)).encode()).hexdigest()
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+        data = ("symlink:" + os.readlink(path).replace("\\", "/")).encode()
+    elif path.is_file():
+        data = path.read_bytes()
+    elif not path.exists():
+        return None
+    else:
+        raise RuntimeError(f"Unexpected build input type: {path}")
+    return hashlib.sha256(data).hexdigest()
+
+
+def export_common_patch():
+    changed = names(git(COMMON, "diff", "HEAD", "--name-only", "-z"))
+    extra = names(git(COMMON, "ls-files", "--others", "--exclude-standard", "-z"))
+    if changed != COMMON_TRACKED or not COMMON_ADDED.issuperset(extra):
+        raise RuntimeError(f"Unexpected A67 edits: tracked={sorted(changed)}, extra={sorted(extra)}")
+    for path in COMMON_ADDED:
+        if not (COMMON / path).exists():
+            raise RuntimeError(f"Missing expected build input: {path}")
+    link = COMMON / "drivers/kernelsu"
+    if not link.is_symlink() or link.resolve() != (KSU / "kernel").resolve():
+        raise RuntimeError("KernelSU driver link does not point to the pinned checkout")
+    config = (COMMON / "arch/arm64/configs/plk110_stock.fragment").read_bytes()
+    expected = b'CONFIG_SYSTEM_TRUSTED_KEYS="certs/plk110_stock.pem"\n' + Path(
+        "baselines/PLK110_A67_plain.config.additions").read_bytes()
+    if config != expected:
+        raise RuntimeError("Post-defconfig fragment differs from the approved settings")
+    with tempfile.TemporaryDirectory() as scratch:
+        env = dict(os.environ, GIT_INDEX_FILE=str(Path(scratch).resolve() / "index"))
+        git(COMMON, "read-tree", "HEAD", env=env)
+        git(COMMON, "add", "-f", "--", *sorted(COMMON_TRACKED | COMMON_ADDED), env=env)
+        target = git(COMMON, "write-tree", env=env)
+        patch = git(COMMON, "diff", "--cached", "--binary", "--full-index", "HEAD", env=env)
+        (OUT / "COMMON_BUILD_ADAPTATIONS.patch").write_bytes(patch)
+        git(COMMON, "read-tree", "HEAD", env=env)
+        git(COMMON, "apply", "--cached", "--whitespace=error", "-", env=env, data=patch)
+        if git(COMMON, "write-tree", env=env) != target:
+            raise RuntimeError("A67 patch round-trip changed the target tree")
+        duplicate = subprocess.run(["git", "-C", str(COMMON), "apply", "--cached", "--check", "-"],
+                                   input=patch, env=env, capture_output=True)
+        if not duplicate.returncode:
+            raise RuntimeError("A67 patch unexpectedly accepts repeated application")
 
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument('phase', choices=('record', 'verify'))
-    cli.add_argument('--review-fixture', action='store_true', help='No SCM stamping in an indexed, uncommitted source subset')
+    cli.add_argument("phase", choices=["record", "verify"])
     args = cli.parse_args()
-    workspace = Path('kernel_workspace')
-    out = Path('artifacts')
-    record_path = out / 'SOURCE_STATE.json'
-    if args.phase == 'record':
-        common = workspace / 'kernel_platform/common'
-        ksu = workspace / 'kernel_platform/KernelSU'
-        report = json.loads((out / 'OFFICIAL_SUSFS_INTEGRATION.json').read_text())
-        paths = {Path('inputs.lock.json'), Path('baselines/PLK110_A67_official.config.additions'),
-                 Path('baselines/PLK110_A67_stock.banner')}
-        common_changed = git(common, 'diff', '--name-only', '-z').decode().split('\0')
-        common_extra = set(report['copied_sources']) | {
-            'arch/arm64/configs/plk110_official.fragment',
-            'arch/arm64/configs/plk110_stock.fragment',
-            'arch/arm64/configs/plk110_a67_stock_ikconfig', 'certs/plk110_stock.pem',
-            'drivers/kernelsu',
-        }
-        paths.update(common / rel for rel in common_changed if rel)
-        paths.update(common / rel for rel in common_extra)
-        # All tracked KSU kernel files, including unchanged headers consumed by
-        # the official preinit runner, are part of the frozen build input.
-        paths.update(ksu / rel for rel in git(ksu, 'ls-files', 'kernel', 'uapi').decode().splitlines())
-        paths.add(workspace / 'kernel_platform/build/kernel/kleaf/impl/stamp.bzl')
-        hashes = {str(path).replace('\\', '/'): digest(path)
-                  for path in sorted(paths)}
-        if args.review_fixture and not (out / 'REVIEW_SOURCE_DOWNLOADS.json').is_file():
-            raise RuntimeError('--review-fixture requires the explicit source-subset manifest')
-        record_path.write_text(json.dumps({'sha256': hashes, 'review_fixture': args.review_fixture}, indent=2) + '\n')
-        (out / 'COMMON_BUILD_ADAPTATIONS.patch').write_bytes(git(common, 'diff', '--binary'))
-        (out / 'KERNELSU_EFFECTIVE.patch').write_bytes(git(ksu, 'diff', '--binary'))
-        (out / 'KLEAF_STAMP_ADAPTATION.patch').write_bytes(
-            git(workspace, 'diff', '--', 'kernel_platform/build/kernel/kleaf/impl/stamp.bzl'))
-        # K32's stock SCM stamping requires tracked common adaptations to be
-        # hidden from setlocalversion. Export them FIRST, and verify their bytes
-        # after both build targets; do not discard or silently skip any changes.
-        changed = [rel for rel in common_changed if rel]
-        if changed and not args.review_fixture:
-            git(common, 'update-index', '--assume-unchanged', '--', *changed)
-        if not args.review_fixture and git(common, 'status', '-uno', '--porcelain').strip():
-            raise RuntimeError('common tracked worktree remains dirty for SCM stamping')
-        print(f'Recorded {len(hashes)} adapted source hashes before build.')
-    else:
-        recorded = json.loads(record_path.read_text())['sha256']
-        bad = [rel for rel, expected in recorded.items()
-               if not Path(rel).exists() or digest(Path(rel)) != expected]
-        if bad:
-            raise RuntimeError(f'source inputs changed after preflight: {bad[:10]}')
-        print(f'PASS: all {len(recorded)} source hashes unchanged.')
+    record = OUT / "SOURCE_STATE.json"
+    if args.phase == "verify":
+        original = json.loads(record.read_text())["sha256"]
+        changed = [path for path, value in original.items() if hash_input(Path(path)) != value]
+        if changed:
+            raise RuntimeError(f"Source changed across build: {changed[:10]}")
+        return
+    export_common_patch()
+    native = names(git(COMMON, "ls-files", "-z", "--", "security/selinux"))
+    driver = names(git(KSU, "ls-files", "-z", "--", "kernel", "uapi"))
+    driver |= names(git(KSU, "ls-files", "--others", "--exclude-standard", "-z", "--", "kernel", "uapi"))
+    if not native or not driver:
+        raise RuntimeError("Expected full A67 SELinux and KernelSU source trees")
+    paths = {COMMON / p for p in COMMON_TRACKED | COMMON_ADDED | native} | {KSU / p for p in driver}
+    paths.update([Path("inputs.lock.json"), Path("baselines/PLK110_A67_plain.config.additions"),
+                  PLATFORM / "build/kernel/kleaf/impl/stamp.bzl"])
+    record.write_text(json.dumps({"sha256": {p.as_posix(): hash_input(p) for p in sorted(paths)}},
+                                 indent=2) + "\n")
+    (OUT / "KERNELSU_EFFECTIVE.patch").write_bytes(git(KSU, "diff", "--binary", "HEAD"))
+    (OUT / "KLEAF_STAMP_ADAPTATION.patch").write_bytes(
+        git("kernel_workspace", "diff", "--", "kernel_platform/build/kernel/kleaf/impl/stamp.bzl"))
+    # The A67 modules require the original SCM release. Preserve a full patch and real IKCONFIG.
+    git(COMMON, "update-index", "--assume-unchanged", "--", *sorted(COMMON_TRACKED))
+    if git(COMMON, "status", "-uno", "--porcelain").strip():
+        raise RuntimeError("Unexpected tracked edits during A67 SCM stamping")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

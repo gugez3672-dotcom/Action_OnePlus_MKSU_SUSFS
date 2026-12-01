@@ -1,4 +1,4 @@
-name: Build PLK110 Official KernelSU + SUSFS (Stock Scheduler ABI)
+name: Build PLK110 A67 KernelSU (stock SELinux and visible configuration)
 
 on:
   workflow_dispatch:
@@ -217,57 +217,33 @@ jobs:
       - name: Check build definition and configuration policy
         run: |
           set -euo pipefail
-          python3 scripts/check_definition.py
-          python3 -m unittest discover -s scripts -p 'test_*.py' -v
+          python3 -m unittest discover -s scripts -p 'test_config_policy.py' -v
+          python3 -m unittest discover -s scripts -p 'test_plain_image.py' -v
 
-      - name: Checkout exact official KernelSU and SUSFS
+      - name: Integrate and verify pinned KernelSU with stock SELinux
         run: |
           set -euo pipefail
           ksu=kernel_workspace/kernel_platform/KernelSU
-          susfs=kernel_workspace/susfs4ksu
-          git clone --filter=blob:none --no-checkout https://github.com/tiann/KernelSU.git "$ksu"
-          git -C "$ksu" fetch origin "$KERNELSU_COMMIT"
-          git -C "$ksu" checkout --detach "$KERNELSU_COMMIT"
-          git clone --depth=1 --no-checkout --branch gki-android16-6.12 https://gitlab.com/simonpunk/susfs4ksu.git "$susfs"
-          git -C "$susfs" fetch --depth=1 origin "$SUSFS_COMMIT"
-          git -C "$susfs" checkout --detach "$SUSFS_COMMIT"
+          git init --quiet "$ksu"
+          git -C "$ksu" remote add origin https://github.com/tiann/KernelSU.git
+          git -C "$ksu" fetch --filter=blob:none --no-tags origin "$KERNELSU_COMMIT"
+          git -C "$ksu" checkout --detach FETCH_HEAD
           test "$(git -C "$ksu" rev-parse HEAD)" = "$KERNELSU_COMMIT"
-          test "$(git -C "$susfs" rev-parse HEAD)" = "$SUSFS_COMMIT"
+          test "$(git -C "$ksu" rev-list --count HEAD)" = "$(jq -r .kernelsu.git_count inputs.lock.json)"
+          python3 scripts/prepare_plain_ksu.py --ksu "$ksu" --lock inputs.lock.json
           python3 scripts/link_official_driver.py
-
-      - name: Apply official SUSFS with explicit A67 compatibility contexts
-        run: python3 scripts/integrate_official_susfs.py
-
-      - name: Prepare official manager parameters and K32 access gates
-        run: python3 scripts/prepare_official_kernel.py
-
-      - name: Publish exact A67 stock IKCONFIG
-        run: python3 scripts/prepare_stock_ikconfig.py
-
-      - name: Verify source invariants before compilation
-        run: |
-          python3 scripts/verify_official_sources.py
-          python3 scripts/check_sus_map_predicate.py
-
-      - name: Exercise source gate regressions and restore original bytes
-        run: python3 scripts/check_source_guards.py --fixture .
-
-      - name: Record adapted sources and preserve stock SCM stamping
-        run: |
-          set -euo pipefail
-          mkdir -p artifacts
+          fragment=kernel_workspace/kernel_platform/common/arch/arm64/configs/plk110_stock.fragment
+          cat baselines/PLK110_A67_plain.config.additions >> "$fragment"
+          cp "$fragment" artifacts/plk110_build.fragment
           cp inputs.lock.json artifacts/
           python3 scripts/source_state.py record
           (cd kernel_workspace && repo manifest -r) > artifacts/SOURCE_MANIFEST.xml
-          tar -czf artifacts/OFFICIAL_SUSFS_ADDED_SOURCES.tar.gz -C kernel_workspace/susfs4ksu kernel_patches/fs kernel_patches/include/linux
-          cp kernel_workspace/kernel_platform/common/arch/arm64/configs/plk110_official.fragment artifacts/
-          cp kernel_workspace/kernel_platform/common/arch/arm64/configs/plk110_a67_stock_ikconfig artifacts/
 
       - name: Preflight exact stock config plus declared official root delta
         run: |
           set -euo pipefail
           bash scripts/build_gki.sh preflight
-          python3 scripts/verify_gki.py --preflight --additions baselines/PLK110_A67_official.config.additions
+          python3 scripts/verify_gki.py --preflight --additions baselines/PLK110_A67_plain.config.additions
 
       - name: Build exact A67 GKI
         run: bash scripts/build_gki.sh build
@@ -276,11 +252,11 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/source_state.py verify
-          python3 scripts/verify_gki.py --additions baselines/PLK110_A67_official.config.additions
+          python3 scripts/verify_gki.py --additions baselines/PLK110_A67_plain.config.additions
           common=kernel_workspace/kernel_platform/common
           "$common/scripts/extract-ikconfig" artifacts/Image > artifacts/image.public.extract-ikconfig.config
-          cmp -s baselines/PLK110_16.0.8.302_stock.config artifacts/image.public.extract-ikconfig.config
-          python3 scripts/verify_official_image.py
+          cmp -s artifacts/image.config artifacts/image.public.extract-ikconfig.config
+          python3 scripts/verify_plain_image.py
 
       - name: Package verified Image only
         env:

@@ -15,17 +15,35 @@ test "$(git -C AnyKernelSource rev-parse HEAD)" = "$ANYKERNEL_COMMIT"
 mkdir AnyKernel3
 git -C AnyKernelSource archive HEAD | tar -x -C AnyKernel3
 cp artifacts/Image AnyKernel3/Image
-sed -i 's/^kernel.string=.*/kernel.string=PLK110 A67 KernelSU + SUSFS/' AnyKernel3/anykernel.sh
+sed -i 's/^kernel.string=.*/kernel.string=PLK110 A67 KernelSU/' AnyKernel3/anykernel.sh
 sed -i 's/^do.devicecheck=.*/do.devicecheck=1/' AnyKernel3/anykernel.sh
 sed -i 's/^device.name1=.*/device.name1=PLK110/' AnyKernel3/anykernel.sh
 sed -i 's/^device.name2=.*/device.name2=OP60FFL1/' AnyKernel3/anykernel.sh
 sed -i 's/^PATCH_VBMETA_FLAG=.*/PATCH_VBMETA_FLAG=0/' AnyKernel3/anykernel.sh
+python3 - <<'PY_INSTALLER'
+from pathlib import Path
+path = Path("AnyKernel3/anykernel.sh")
+text = path.read_text(encoding="utf-8")
+marker = "\n# =============\n# SUSFS 模块安装\n"
+if text.count(marker) != 1:
+    raise SystemExit("Unexpected installer layout at pinned AnyKernel commit")
+installer = text.split(marker, 1)[0].rstrip()
+if not installer.endswith('    flash_boot\nfi'):
+    raise SystemExit("Unexpected end of boot installation")
+installer = installer.replace("## KernelSU with SUSFS By Numbersf", "## Based on AnyKernel by Numbersf")
+if "SUSFS" in installer or "module install" in installer:
+    raise SystemExit("Unexpected module installer")
+path.write_text(installer + "\n", encoding="utf-8", newline="\n")
+PY_INSTALLER
 grep -qx 'BLOCK=boot' AnyKernel3/anykernel.sh
 grep -qx 'IS_SLOT_DEVICE=auto' AnyKernel3/anykernel.sh
 grep -qx 'PATCH_VBMETA_FLAG=0' AnyKernel3/anykernel.sh
 grep -qx 'do.devicecheck=1' AnyKernel3/anykernel.sh
 grep -qx 'do.modules=0' AnyKernel3/anykernel.sh
-! grep -Eq '^[[:space:]]*(patch_fstab|flash_generic|write_boot.*vendor)' AnyKernel3/anykernel.sh
+if grep -Eq '^[[:space:]]*(patch_fstab|flash_generic|write_boot.*vendor)' AnyKernel3/anykernel.sh; then
+  echo 'Unexpected installer operation' >&2
+  exit 1
+fi
 for forbidden in \
   dtb dtb.img dtbo dtbo.img recovery_dtbo recovery_dtbo.img \
   vendor_boot vendor_boot.img init_boot init_boot.img vbmeta vbmeta.img \
@@ -34,13 +52,13 @@ for forbidden in \
   vendor_ramdisk vendor_patch modules; do
   test ! -e "AnyKernel3/$forbidden"
 done
-test -z "$(find AnyKernel3 -type f \( -iname '*.zip' -o -iname '*.apk' -o -iname '*.img' \) -print -quit)"
+test -z "$(find AnyKernel3 -type f \( -iname '*.zip' -o -iname '*.apk' -o -iname '*.img' -o -iname '*.ko' \) -print -quit)"
 k_number="${K_NUMBER:?GitHub workflow run number is required for the package label}"
 cp inputs.lock.json artifacts/inputs.lock.json
 cp AnyKernel3/anykernel.sh artifacts/packaged_anykernel.sh
 (
   cd AnyKernel3
-  zip -r9 "../artifacts/PLK110_A67_K${k_number}_KernelSU_SUSFS.zip" .
+  zip -r9 "../artifacts/PLK110_A67_K${k_number}_KernelSU.zip" .
 )
 python3 - <<'PY'
 import hashlib
@@ -52,6 +70,8 @@ record = {
     'K': int(os.environ['K_NUMBER']), 'definition_commit': os.environ['GITHUB_SHA'],
     'image_sha256': hashlib.sha256(Path('artifacts/Image').read_bytes()).hexdigest(),
     'kernelsu': lock['kernelsu'], 'susfs': lock['susfs'], 'anykernel': lock['anykernel'],
+    'selinux': 'native A67 with upstream KernelSU access control',
+    'per_app_path_or_state_hiding': False,
     'pguard': False, 'embedded_k_number': False,
     'on_device': 'UNTESTED; not installed or booted by CI',
 }
@@ -59,13 +79,9 @@ Path('artifacts/BUILD_RECORD.json').write_text(json.dumps(record, indent=2) + '\
 PY
 cat > artifacts/READ_ME.txt <<'EOF'
 Target: OnePlus 15 PLK110, PLK110_16.0.8.302(CN01), A67, stock scheduler.
-Official tiann KernelSU + official simonpunk SUSFS; exact inputs in inputs.lock.json.
-K is an external Actions/package label. Image identity is recorded by SHA256.
-The Image uses the stock banner and stock public IKCONFIG. No embedded K suffix.
-This version has NO PGuard partition-write protection.
-Checks cover config deltas, stock module symbol CRCs, signer trust and source invariants.
-The AnyKernel package replaces the boot kernel Image only and contains no vendor modules,
-device trees, init_boot, vendor_boot, vbmeta, vendor_dlkm or system_dlkm images.
-CI success does not establish device boot, root, module compatibility or detection results.
-Do not flash without verified K32/boot and /data/adb backups and the planned USB recovery path.
+Pinned tiann KernelSU with the LOAD_POLICY authorization check. See inputs.lock.json.
+A67 uses its native SELinux and filesystem paths. The embedded IKCONFIG is the actual build configuration.
+The AnyKernel package carries the verified Image for boot on the active slot.
+The release and stock module ABI are checked against the A67 baseline.
+Build verification is recorded in VERDICT.json and OFFICIAL_IMAGE_GATE.json.
 EOF

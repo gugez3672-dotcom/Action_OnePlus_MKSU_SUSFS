@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 lock = json.loads(Path('inputs.lock.json').read_text(encoding='utf-8'))
+assert lock['susfs'] is None
 assert lock['pguard'] is False and lock['kernel_embedded_k_number'] is False
 assert lock['kernelsu']['version'] == 30000 + lock['kernelsu']['git_count']
 values = {
@@ -12,7 +13,6 @@ values = {
     'SOC_COMMIT': lock['oneplus_soc'],
     'MODULES_COMMIT': lock['oneplus_modules'],
     'KERNELSU_COMMIT': lock['kernelsu']['commit'],
-    'SUSFS_COMMIT': lock['susfs']['commit'],
     'ANYKERNEL_COMMIT': lock['anykernel'],
     'EXPECTED_KERNEL_RELEASE': lock['kernel_release'],
     'STOCK_CONFIG_SHA256': lock['stock_config_sha256'],
