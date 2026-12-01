@@ -1,0 +1,97 @@
+{
+  "commit": "9041b5402c80bf9585a9daec89bccd8070370d80",
+  "version": 32740,
+  "git_count": 2740,
+  "manager": {
+    "package": "com.daily.notes",
+    "certificate_size": 890,
+    "certificate_sha256": "7b6fcd9e7f440833ee8a5a3860f3ff5b7b367a0dabb36c1d5f0fd52064bf283e"
+  },
+  "patch_sha256": "23a45333b62c08ebe14c9f68a7d1137e1dcbad969526b8d6341aa84584febbdd",
+  "files": {
+    "kernel/Kbuild": {
+      "before": "923325eaaed5872be68f565c75abd51c4cd34e6293f0b8844363119f986688e0",
+      "after": "713d14413c59f7518cd206035a3cf8ac3715bc00636dac952417ccdb1384fbdf"
+    },
+    "kernel/Kconfig": {
+      "before": "411ed68b70d4757fd8ee8cd74769942ae92dda4699d78247ed1f526506cdca73",
+      "after": "4510b90d308d85b2904745d25a7a0ae28d88f4f4e05eef277101c2b57fa0aea9"
+    },
+    "kernel/core/init.c": {
+      "before": "6217b3f690d38810a0a75ef7e2ef89a4c8b8898c7f63af2b53b87db2018c85ac",
+      "after": "f1abf9d0fa0f259d081319522c89e5b11bf94be9e7156daea7cf05620b55a362"
+    },
+    "kernel/hook/setuid_hook.c": {
+      "before": "3bdf8caa6991dc72c2c38b026d24effd3417a68adf529a8d0640649b87468076",
+      "after": "48b0f75800a40f84e92328cfecd9d3f9a69dd576b7e27ffccef0599314a77f4a"
+    },
+    "kernel/hook/setuid_hook.h": {
+      "before": "437b3333ae51e8eae0e7ef44652faf7a5cf7f744e4974409467c3879773e9f70",
+      "after": "5ce6bc33e5e8a13b680de64e5d1a9acbfaf3da9bd4ad09e8c14173e013c853e0"
+    },
+    "kernel/hook/syscall_event_bridge.c": {
+      "before": "1a68e14a82dc7bb3333a4ae0d5b09fcd5ce0afe85a1fec7bb6d60223abf56f4c",
+      "after": "d0ca4a48c7eef1c724f4a7617a59633bd5546a10e70c6c49237cb8f117b32988"
+    },
+    "kernel/hook/syscall_hook_manager.c": {
+      "before": "0113ddfaba7c513a446fa258bb841414bfd9a3f2cbfd9254d02516ec1964df96",
+      "after": "ad708d9fa92b5e9d193d5255b7040dff4142d08624f8a40e8377992060565ea0"
+    },
+    "kernel/include/ksu.h": {
+      "before": "0b633d396f9341026b9f00b9e3638c832585ce4be09d8be749ddd343134d2f28",
+      "after": "f7956813fb413dbec71cbf59443a5dcdf3136812136a2c5b72fd35fb37ccba34"
+    },
+    "kernel/policy/allowlist.c": {
+      "before": "4b1b197e895971dfe8381639e5c9391ce94593af568add52ffc45d9974f4a73b",
+      "after": "c4ea42c590915da68faa14c67bda9ce55ef884c7295cde4ab63a08a092f9abee"
+    },
+    "kernel/policy/allowlist.h": {
+      "before": "14903a7c1d57c028e7b1326618347a83ffb3a383da2260a4abd9e17aeff5bd95",
+      "after": "4564f58cc66c7f42b882d4cef1cfc2f34817368f07da716e5320b1b0411dac1c"
+    },
+    "kernel/policy/feature.c": {
+      "before": "256dad02a98352f076b7fa6e70bc275755439f1f2498eaa571c6c566a0fc0037",
+      "after": "7329c9bd0f9ac147920ca19e8d34abb3e745085c56707f7baf91836f37b62cd4"
+    },
+    "kernel/policy/feature.h": {
+      "before": "f2b7e5c537b18fec10268225e35d2514e4cb316699a2bb683d69eabdc819f1b7",
+      "after": "c56c379574af784538f10b7ed86f868edd74690879411041e10b38927f905b2f"
+    },
+    "kernel/runtime/boot_event.c": {
+      "before": "ce9c2635c311466f56e042eda00efb12638520db8cdad244d0c639ca8bd6dc11",
+      "after": "df3b58a36bd6b1eb461356353d7d66fb354ca203f98d8ee9a33b65fd82c1e122"
+    },
+    "kernel/runtime/ksud_boot.h": {
+      "before": "fcca35b39def78c0f386320cd3c05ae297c5bb7303a3cd523d780abdf3536e39",
+      "after": "0550974f926e78811690958bbfc5043715195bb1cdbda7eefe6c4e6c53c31b99"
+    },
+    "kernel/runtime/ksud_integration.c": {
+      "before": "1eed672afab2c6adf9a2393426d59c90e2602aeb58af3feefc96f338dc0f4102",
+      "after": "1a217359200f0f718cb5ab5d6f116b349fa0d574d8c648bbedb946f8e08e73da"
+    },
+    "kernel/selinux/rules.c": {
+      "before": "c34be3febff1f00ab6568746bcc49d4717337fa7c3af561d42af66737ddd70a5",
+      "after": "411777268a2f9ac8f5ddd454a326d6f693fa2f2ec208ae4783e77a1258d73dac"
+    },
+    "kernel/selinux/sepolicy.c": {
+      "before": "9a3bf0845a012273f9331c8f812857d97412aeb8e3159b268eb2ac28498b9927",
+      "after": "a80a93b243e27313d16910a222dbad1de48fd4de25dfcbd8b17493b298747908"
+    },
+    "kernel/selinux/sepolicy.h": {
+      "before": "af6a8d25859a1cc8d5d013749344063b895571ecf4e1b2c03e06dfb79fb763eb",
+      "after": "d29ed5769a0c1dfeb30f528eba837e1892bd0226ff609fbbde21dc986a1d1804"
+    },
+    "kernel/supercall/dispatch.c": {
+      "before": "cc91e2537da9bc2e161476fcc47a7c50c98767b81d81918cd1f6e0c4ec374d57",
+      "after": "70e99061e9e0f62da7fbf19bbe50a548286366421b867c24849c7a2b86d3ada3"
+    },
+    "kernel/supercall/internal.h": {
+      "before": "6ecd99edc02b8fa89795755c83a4ae6420be7866798e1a781f6d7c2a28053f28",
+      "after": "16591bcd6f1544497d8fbeee147020d0a333cc5856c0ed1bd875ea342016ba02"
+    },
+    "kernel/supercall/supercall.c": {
+      "before": "5f2ae1acc6c050838b130fd108dd8ad20150b5fee04246ae7367e14b9e6ff108",
+      "after": "4d466ea7b2216d121730a16917a7774c84d58686b9ceeaa752d38644e29a44c1"
+    }
+  }
+}
