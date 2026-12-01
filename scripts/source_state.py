@@ -11,7 +11,7 @@ PLATFORM = Path("kernel_workspace/kernel_platform")
 COMMON = PLATFORM / "common"
 KSU = PLATFORM / "KernelSU"
 OUT = Path("artifacts")
-COMMON_TRACKED = {"BUILD.bazel", "drivers/Kconfig", "drivers/Makefile", "scripts/Makefile.vmlinux"}
+COMMON_TRACKED = {"Makefile", "BUILD.bazel", "drivers/Kconfig", "drivers/Makefile", "scripts/Makefile.vmlinux"}
 COMMON_ADDED = {"drivers/kernelsu", "certs/plk110_stock.pem", "arch/arm64/configs/plk110_stock.fragment"}
 
 

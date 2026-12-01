@@ -205,7 +205,7 @@ jobs:
             sha256sum "$tarball" "$CLANG" "$LLD"
           } > "$GITHUB_WORKSPACE/artifacts/TOOLCHAIN_PROVENANCE.txt"
 
-      - name: Apply only proven A67 stock build-system adaptations
+      - name: Prepare A67 build and order SELinux headers before built-in KernelSU
         run: python3 scripts/prepare_stock_build.py
 
       - name: Preserve original GKI module signer trust
